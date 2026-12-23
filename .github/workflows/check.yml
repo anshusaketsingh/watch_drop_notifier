@@ -1,0 +1,50 @@
+name: Watch drop check
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode (manual = single immediate check, scheduled = 29m Telegram loop)"
+        required: false
+        default: "manual"
+        type: choice
+        options:
+          - manual
+          - scheduled
+
+permissions:
+  contents: write
+
+concurrency:
+  group: watch-drop-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run watch drop check
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GATEKEEPER: ${{ (github.event_name == 'schedule' || inputs.mode == 'scheduled') && '1' || '0' }}
+          LOOP_SECONDS: ${{ (github.event_name == 'schedule' || inputs.mode == 'scheduled') && '1740' || '0' }}
+          CHECK_EVERY: "10"
+          SCRAPE_EVERY: "30"
+        run: python -m app.check_once
+      - name: Commit state
+        if: always()
+        run: |
+          git config user.name "watch-drop-bot"
+          git config user.email "watch-drop-bot@users.noreply.github.com"
+          git add state.json
+          git diff --staged --quiet || (git commit -m "Update state [skip ci]" && git pull --rebase -q && git push)

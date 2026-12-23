@@ -1,0 +1,181 @@
+{
+  "catalog": {
+    "dwc:15665373741205": {
+      "title": "DWC VAYU E6B",
+      "sale_at": "2026-12-24T18:00:00+05:30",
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-vayu-e6b"
+    },
+    "dwc:9303728423061": {
+      "title": "DWC Everest III (9015)",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-everest-iii-9015"
+    },
+    "dwc:8988461990037": {
+      "title": "DWC Terra",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-terra"
+    },
+    "dwc:9229126566037": {
+      "title": "DWC HAVELOCK (9039)",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-havelock-9039"
+    },
+    "dwc:9191367639189": {
+      "title": "DWC VAYU IV",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-vayu-iv"
+    },
+    "dwc:9189630050453": {
+      "title": "VAYU BISON",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/vayu-bison"
+    },
+    "dwc:8979951878293": {
+      "title": "TATA SIERRA X DELHI WATCH COMPANY",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/tata-sierra-x-delhi-watch-company"
+    },
+    "dwc:9047737663637": {
+      "title": "DWC x Timegrapher - Tithi",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-tithi"
+    },
+    "dwc:7696140337301": {
+      "title": "DWC Villianur",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-villianur"
+    },
+    "dwc:8857303810197": {
+      "title": "DWC Havelock x DiveIndia",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-havelock-x-diveindia"
+    },
+    "dwc:8773000233109": {
+      "title": "DWC EchoStar",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-echostar"
+    },
+    "dwc:8740491493525": {
+      "title": "DWC TRIPLE CROWN",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-triple-crown"
+    },
+    "dwc:7905763360917": {
+      "title": "DWC Heritage",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-heritage-collection"
+    },
+    "dwc:8413620895893": {
+      "title": "DWC Havelock (8215)",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-havelock"
+    },
+    "dwc:8128699859093": {
+      "title": "DWC Devanagari Chronograph",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-devanagari-chronograph"
+    },
+    "dwc:7810707685525": {
+      "title": "DWC Everest III (8215)",
+      "sale_at": null,
+      "available": false,
+      "url": "https://delhiwatchcompany.com/products/dwc-everest-summit-series"
+    },
+    "kala:15420298133564": {
+      "title": "Konark - Aruna",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/konark-aruna"
+    },
+    "kala:15536377954364": {
+      "title": "Konark - Khondalite",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/konark-khondalite"
+    },
+    "kala:15536387129404": {
+      "title": "Konark - Black Pagoda",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/konark-black-pagoda"
+    },
+    "kala:8881899733052": {
+      "title": "Warli Chronograph \u2013 Indus",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-art-edition-indus"
+    },
+    "kala:15433320988732": {
+      "title": "Warli Chronograph \u2013 Haldi",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-chronograph-haldi"
+    },
+    "kala:15433321971772": {
+      "title": "Warli Chronograph \u2013 Magenta",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-chronograph-magenta"
+    },
+    "kala:15432082391100": {
+      "title": "Warli Small Seconds - Terracotta",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-small-seconds-terracotta"
+    },
+    "kala:15432082030652": {
+      "title": "Warli Small Seconds - Magenta",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-small-seconds-magenta"
+    },
+    "kala:15432082751548": {
+      "title": "Warli Small Seconds - Panda",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-small-seconds-panda-copy"
+    },
+    "kala:8877912686652": {
+      "title": "Warli Chronograph \u2013 Panda",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-art-edition-panda"
+    },
+    "kala:8877912555580": {
+      "title": "Warli Chronograph \u2013 Reverse Panda",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-art-edition-reverse-panda"
+    },
+    "kala:8877912424508": {
+      "title": "Warli Chronograph \u2013 Terracotta",
+      "sale_at": null,
+      "available": false,
+      "url": "https://kalawatches.com/products/warli-art-edition-terracotta"
+    }
+  },
+  "notified_24h": [
+    "dwc:15665373741205:2026-12-24T18:00:00+05:30"
+  ],
+  "notified_30m": [],
+  "notified_live": [],
+  "viewers": [],
+  "requested": [],
+  "last_update_id": 783481493,
+  "last_daily_date": ""
+}
