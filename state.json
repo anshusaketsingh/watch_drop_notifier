@@ -2,7 +2,7 @@
   "catalog": {
     "dwc:15665373741205": {
       "title": "DWC VAYU E6B",
-      "sale_at": "2026-12-24T18:00:00+05:30",
+      "sale_at": null,
       "available": false,
       "url": "https://delhiwatchcompany.com/products/dwc-vayu-e6b"
     },
@@ -179,5 +179,5 @@
   "viewers": [],
   "requested": [],
   "last_update_id": 783481503,
-  "last_daily_date": "2026-12-24"
+  "last_daily_date": "2026-12-25"
 }
