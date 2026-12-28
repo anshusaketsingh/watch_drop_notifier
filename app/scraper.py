@@ -175,29 +175,61 @@ def parse_shopify_products(products: list[dict], source: str, base_url: str, now
     return items
 
 
+_SITE_DELAY_SECONDS = 3.0
+_site_http_cache: dict[str, dict] = {}  # source -> {etag, last_modified, items}
+
+
 async def _fetch_site(client: httpx.AsyncClient, source: str, base_url: str) -> list[DwcWatch]:
-    resp = await client.get(f"{base_url}/products.json?limit=250")
-    _check_not_blocked(source, resp.status_code, resp.text)
-    resp.raise_for_status()
-    return parse_shopify_products(resp.json().get("products", []), source, base_url)
+    url = f"{base_url}/products.json?limit=250"
+    entry = _site_http_cache.get(source, {})
+    req_headers: dict[str, str] = {}
+    if entry.get("etag"):
+        req_headers["If-None-Match"] = entry["etag"]
+    if entry.get("last_modified"):
+        req_headers["If-Modified-Since"] = entry["last_modified"]
+
+    for attempt in range(2):
+        resp = await client.get(url, headers=req_headers)
+        if resp.status_code == 304 and "items" in entry:
+            logger.info("%s returned 304 Not Modified (using cached %d watches)", source, len(entry["items"]))
+            return list(entry["items"])
+        if resp.status_code == 429 and attempt == 0:
+            raw_wait = resp.headers.get("Retry-After", "10")
+            try:
+                wait_s = max(5, min(30, int(float(raw_wait))))
+            except ValueError:
+                wait_s = 10
+            logger.warning("%s returned 429; backing off %ds before retrying once", source, wait_s)
+            await asyncio.sleep(wait_s)
+            continue
+        _check_not_blocked(source, resp.status_code, resp.text)
+        resp.raise_for_status()
+        items = parse_shopify_products(resp.json().get("products", []), source, base_url)
+        _site_http_cache[source] = {
+            "etag": resp.headers.get("ETag", ""),
+            "last_modified": resp.headers.get("Last-Modified", ""),
+            "items": items,
+        }
+        return items
+    raise BlockedError(f"{source} blocked or rate-limited (HTTP 429)")
 
 
 async def fetch_dwc_watches(timeout: float = 20.0) -> list[DwcWatch]:
-    """Fetch all watches from every configured store in SITES."""
-    async with httpx.AsyncClient(headers=HEADERS, follow_redirects=True, timeout=timeout) as client:
-        results = await asyncio.gather(
-            *[_fetch_site(client, name, url) for name, url in SITES],
-            return_exceptions=True,
-        )
+    """Fetch all watches sequentially with a small pause between Shopify stores."""
     items: list[DwcWatch] = []
-    for (name, _), r in zip(SITES, results):
-        if isinstance(r, BlockedError):
-            raise r
-        if isinstance(r, Exception):
-            logger.error("Fetching %s failed: %r", name, r)
-        else:
-            items.extend(r)
-    if all(isinstance(r, Exception) for r in results):
+    errors: list[Exception] = []
+    async with httpx.AsyncClient(headers=HEADERS, follow_redirects=True, timeout=timeout) as client:
+        for idx, (name, url) in enumerate(SITES):
+            if idx > 0:
+                await asyncio.sleep(_SITE_DELAY_SECONDS)
+            try:
+                items.extend(await _fetch_site(client, name, url))
+            except BlockedError:
+                raise
+            except Exception as exc:
+                logger.error("Fetching %s failed: %r", name, exc)
+                errors.append(exc)
+    if errors and len(errors) == len(SITES):
         raise RuntimeError("All sites failed")
     return items
 

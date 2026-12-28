@@ -263,7 +263,7 @@ def sale_window_seconds(state: BotState, now: datetime) -> int | None:
 async def main() -> None:
     loop_seconds = int(os.getenv("LOOP_SECONDS", "0"))
     every = int(os.getenv("CHECK_EVERY", "10"))
-    scrape_every = int(os.getenv("SCRAPE_EVERY", "30"))
+    scrape_every = int(os.getenv("SCRAPE_EVERY", "120"))
     gatekeeper = os.getenv("GATEKEEPER", "0") == "1"
     state = BotState(settings.state_file)
     now = datetime.now(IST)
