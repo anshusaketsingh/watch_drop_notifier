@@ -34,11 +34,20 @@ _MONTHS = {
     "aug": 8, "august": 8, "sep": 9, "sept": 9, "september": 9,
     "oct": 10, "october": 10, "nov": 11, "november": 11, "dec": 12, "december": 12,
 }
-_MONTH_RE = "|".join(_MONTHS)
+_MONTH_RE = "|".join(sorted(_MONTHS, key=len, reverse=True))
+_TIME_RE = r"(?:(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?:\s*IST)?)"
+_TRIGGER_RE = r"(?:sale|live|launch|drop|restock|available|batch|pre-?order|re-?opens?|opens?)"
+_DATE_RE = (
+    rf"(?:"
+    rf"(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?\s+(?P<m1>{_MONTH_RE})"
+    rf"|(?P<m2>{_MONTH_RE})\s+(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?"
+    rf")(?:\s*,?\s*(?P<year>\d{{4}}))?"
+)
 _SALE_DATE_RE = re.compile(
-    rf"(?:sale|live|launch|drop|restock|available|batch)[^.\n]{{0,60}}?"
-    rf"(\d{{1,2}})(?:st|nd|rd|th)?\s+({_MONTH_RE})(?:\s*,?\s*(\d{{4}}))?"
-    rf"(?:\s*(?:at|@)?\s*(\d{{1,2}})(?::(\d{{2}}))?\s*(am|pm))?",
+    rf"{_TRIGGER_RE}[^.\n]{{0,80}}?"
+    rf"(?:(?P<t_pre>{_TIME_RE})\s*(?:IST\s*)?(?:on\s+)?)?"
+    rf"{_DATE_RE}"
+    rf"(?:\s*(?:at|@)?\s*(?P<t_post>{_TIME_RE}))?",
     re.I,
 )
 
@@ -101,18 +110,26 @@ def parse_sale_datetime(text: str, now: datetime | None = None) -> tuple[datetim
     now = now or datetime.now(IST)
     candidates: list[tuple[datetime, str]] = []
     for m in _SALE_DATE_RE.finditer(text):
-        day_s, mon_s, year_s, hr_s, min_s, ampm = m.groups()
+        day = int(m.group("d1") or m.group("d2"))
+        mon_s = m.group("m1") or m.group("m2")
+        year_s = m.group("year")
         month = _MONTHS[mon_s.lower()]
-        day = int(day_s)
         year = int(year_s) if year_s else now.year
-        hour = int(hr_s) if hr_s else 18
-        minute = int(min_s) if min_s else 0
-        if ampm:
+
+        time_str = m.group("t_post") or m.group("t_pre")
+        if time_str:
+            tm = re.match(_TIME_RE, time_str, re.I)
+            assert tm is not None
+            hr_s, min_s, ampm = tm.groups()
+            hour = int(hr_s)
+            minute = int(min_s) if min_s else 0
             ap = ampm.lower()
             if ap == "pm" and hour != 12:
                 hour += 12
             elif ap == "am" and hour == 12:
                 hour = 0
+        else:
+            hour, minute = 18, 0
         try:
             dt = datetime(year, month, day, hour, minute, tzinfo=IST)
         except ValueError:
