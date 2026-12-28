@@ -14,7 +14,7 @@
     },
     "dwc:8988461990037": {
       "title": "DWC Terra",
-      "sale_at": null,
+      "sale_at": "2027-01-03T12:00:00+05:30",
       "available": false,
       "url": "https://delhiwatchcompany.com/products/dwc-terra"
     },
@@ -178,6 +178,6 @@
   "notified_live": [],
   "viewers": [],
   "requested": [],
-  "last_update_id": 783481513,
+  "last_update_id": 783481520,
   "last_daily_date": "2026-12-28"
 }
