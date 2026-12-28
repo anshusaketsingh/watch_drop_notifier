@@ -212,12 +212,18 @@ async def run_once(
         if kind in ("status", "check"):
             live = [w for w in watches if w.available]
             upcoming = sorted([w for w in watches if w.sale_at], key=lambda w: w.sale_at)  # type: ignore[arg-type]
+            roadmaps = cache.get("roadmaps")
+            if roadmaps is None or kind == "check":
+                roadmaps = await fetch_upcoming_roadmaps()
+                cache["roadmaps"] = roadmaps
             sections = [f"Watch Drop Status (checked {checked_at}):"]
             if live:
                 sections.append("🟢 LIVE / IN STOCK:\n" + "\n\n".join(format_watch_line(w) for w in live))
             if upcoming:
                 sections.append("🗓️ UPCOMING SALES:\n" + "\n\n".join(format_watch_line(w) for w in upcoming))
-            if not live and not upcoming:
+            for source, url, lines in roadmaps:
+                sections.append(f"📅 [{source}] LAUNCH SCHEDULE:\n" + "\n".join(lines) + f"\n\nSource: {url}")
+            if not live and not upcoming and not roadmaps:
                 sections.append("No watches are live or have a scheduled upcoming date right now.")
             send_telegram_message("\n\n".join(sections), chat_id)
         elif kind == "upcoming":
