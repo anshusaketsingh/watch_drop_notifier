@@ -2,7 +2,7 @@
   "catalog": {
     "dwc:15665373741205": {
       "title": "DWC VAYU E6B",
-      "sale_at": null,
+      "sale_at": "2027-12-24T18:00:00+05:30",
       "available": false,
       "url": "https://delhiwatchcompany.com/products/dwc-vayu-e6b"
     },
@@ -32,7 +32,7 @@
     },
     "dwc:9189630050453": {
       "title": "VAYU BISON",
-      "sale_at": null,
+      "sale_at": "2027-09-25T18:00:00+05:30",
       "available": false,
       "url": "https://delhiwatchcompany.com/products/vayu-bison"
     },
@@ -80,7 +80,7 @@
     },
     "dwc:8413620895893": {
       "title": "DWC Havelock (8215)",
-      "sale_at": null,
+      "sale_at": "2027-11-25T18:00:00+05:30",
       "available": false,
       "url": "https://delhiwatchcompany.com/products/dwc-havelock"
     },
@@ -179,5 +179,5 @@
   "viewers": [],
   "requested": [],
   "last_update_id": 783481520,
-  "last_daily_date": "2026-12-31"
+  "last_daily_date": "2027-01-01"
 }
