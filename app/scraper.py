@@ -1,8 +1,10 @@
 import asyncio
+import json
 import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 import httpx
 from bs4 import BeautifulSoup
 
@@ -10,6 +12,17 @@ from bs4 import BeautifulSoup
 SITES = (
     ("DWC", "https://delhiwatchcompany.com"),
     ("Kala", "https://kalawatches.com"),
+)
+
+# Public Shopify hostnames used when the custom domain WAF blocks /products.json.
+SITE_FALLBACKS = {
+    "DWC": ("https://delhiwatchcompany.myshopify.com",),
+    "Kala": ("https://1x29pa-wd.myshopify.com",),
+}
+
+_PRODUCT_PATHS = (
+    "/products.json?limit=250",
+    "/collections/all/products.json?limit=250",
 )
 
 # Add any store's launch-schedule / roadmap page here as ("ShortName", "https://domain.com/pages/...")
@@ -22,8 +35,11 @@ IST = timezone(timedelta(hours=5, minutes=30))
 HEADERS = {
     "User-Agent": (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-    )
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json,text/javascript,text/html;q=0.9,*/*;q=0.8",
+    "Accept-Language": "en-IN,en;q=0.9",
+    "Cache-Control": "no-cache",
 }
 
 logger = logging.getLogger(__name__)
@@ -103,6 +119,38 @@ def _check_not_blocked(site: str, status_code: int, body: str) -> None:
         if marker in lower:
             logger.error("Block marker %r from %s (HTTP %s): %s", marker, site, status_code, snippet)
             raise BlockedError(f"{site} returned a block page (HTTP {status_code}: {marker})")
+
+
+def _is_json_response(resp: httpx.Response) -> bool:
+    ctype = (resp.headers.get("content-type") or "").lower()
+    if "json" in ctype:
+        return True
+    stripped = resp.text.lstrip()
+    return stripped.startswith("{") or stripped.startswith("[")
+
+
+def _retry_wait_seconds(resp: httpx.Response, attempt: int) -> int:
+    raw_wait = resp.headers.get("Retry-After", "")
+    try:
+        wait_s = int(float(raw_wait))
+    except ValueError:
+        wait_s = 5 * (attempt + 1)
+    return max(3, min(30, wait_s))
+
+
+def _catalog_urls(source: str, base_url: str) -> list[tuple[str, str]]:
+    """Return (origin, products.json URL) pairs, custom domain first then Shopify fallbacks."""
+    origins = [base_url.rstrip("/")]
+    for fallback in SITE_FALLBACKS.get(source, ()):
+        fallback = fallback.rstrip("/")
+        if fallback not in origins:
+            origins.append(fallback)
+    urls: list[tuple[str, str]] = []
+    # Prefer /products.json on every host before collection fallbacks.
+    for path in _PRODUCT_PATHS:
+        for origin in origins:
+            urls.append((origin, f"{origin}{path}"))
+    return urls
 
 
 def parse_sale_datetime(text: str, now: datetime | None = None) -> tuple[datetime | None, str]:
@@ -196,39 +244,108 @@ _SITE_DELAY_SECONDS = 3.0
 _site_http_cache: dict[str, dict] = {}  # source -> {etag, last_modified, items}
 
 
-async def _fetch_site(client: httpx.AsyncClient, source: str, base_url: str) -> list[DwcWatch]:
-    url = f"{base_url}/products.json?limit=250"
+async def _fetch_catalog_url(
+    client: httpx.AsyncClient,
+    source: str,
+    origin: str,
+    url: str,
+    product_base: str,
+    use_validators: bool,
+) -> list[DwcWatch]:
     entry = _site_http_cache.get(source, {})
-    req_headers: dict[str, str] = {}
-    if entry.get("etag"):
-        req_headers["If-None-Match"] = entry["etag"]
-    if entry.get("last_modified"):
-        req_headers["If-Modified-Since"] = entry["last_modified"]
+    req_headers: dict[str, str] = {"Referer": f"{product_base}/"}
+    parsed = urlparse(origin)
+    if parsed.scheme and parsed.netloc:
+        req_headers["Referer"] = f"{parsed.scheme}://{parsed.netloc}/"
+    if use_validators and entry.get("url") == url:
+        if entry.get("etag"):
+            req_headers["If-None-Match"] = entry["etag"]
+        if entry.get("last_modified"):
+            req_headers["If-Modified-Since"] = entry["last_modified"]
 
-    for attempt in range(2):
+    last_block: BlockedError | None = None
+    attempts = 2 if use_validators else 1
+    for attempt in range(attempts):
         resp = await client.get(url, headers=req_headers)
         if resp.status_code == 304 and "items" in entry:
             logger.info("%s returned 304 Not Modified (using cached %d watches)", source, len(entry["items"]))
             return list(entry["items"])
-        if resp.status_code == 429 and attempt == 0:
-            raw_wait = resp.headers.get("Retry-After", "10")
+
+        looks_blocked = resp.status_code in (403, 429, 503) or (
+            resp.status_code == 200 and not _is_json_response(resp)
+        )
+        if not looks_blocked:
             try:
-                wait_s = max(5, min(30, int(float(raw_wait))))
-            except ValueError:
-                wait_s = 10
-            logger.warning("%s returned 429; backing off %ds before retrying once", source, wait_s)
-            await asyncio.sleep(wait_s)
-            continue
-        _check_not_blocked(source, resp.status_code, resp.text)
+                _check_not_blocked(source, resp.status_code, resp.text)
+            except BlockedError as exc:
+                looks_blocked = True
+                last_block = exc
+
+        if looks_blocked:
+            wait_s = _retry_wait_seconds(resp, attempt)
+            logger.warning(
+                "%s catalog fetch blocked at %s (HTTP %s, attempt %d/%d)",
+                source,
+                url,
+                resp.status_code,
+                attempt + 1,
+                attempts,
+            )
+            last_block = last_block or BlockedError(
+                f"{source} blocked or rate-limited (HTTP {resp.status_code})"
+            )
+            if attempt < attempts - 1:
+                await asyncio.sleep(wait_s)
+                continue
+            raise last_block
+
         resp.raise_for_status()
-        items = parse_shopify_products(resp.json().get("products", []), source, base_url)
+        try:
+            payload = resp.json()
+        except json.JSONDecodeError as exc:
+            raise BlockedError(f"{source} returned non-JSON catalog (HTTP {resp.status_code})") from exc
+        items = parse_shopify_products(payload.get("products", []), source, product_base)
         _site_http_cache[source] = {
+            "url": url,
             "etag": resp.headers.get("ETag", ""),
             "last_modified": resp.headers.get("Last-Modified", ""),
             "items": items,
         }
+        if origin.rstrip("/") != product_base.rstrip("/"):
+            logger.info("%s catalog loaded via fallback %s (%d watches)", source, origin, len(items))
         return items
-    raise BlockedError(f"{source} blocked or rate-limited (HTTP 429)")
+    raise last_block or BlockedError(f"{source} blocked or rate-limited (HTTP 403)")
+
+
+async def _fetch_site(client: httpx.AsyncClient, source: str, base_url: str) -> list[DwcWatch]:
+    last_error: Exception | None = None
+    saw_block = False
+    for idx, (origin, url) in enumerate(_catalog_urls(source, base_url)):
+        try:
+            return await _fetch_catalog_url(
+                client,
+                source,
+                origin,
+                url,
+                product_base=base_url,
+                use_validators=(idx == 0),
+            )
+        except BlockedError as exc:
+            saw_block = True
+            last_error = exc
+            logger.warning("%s fallback needed after %s: %s", source, url, exc)
+            await asyncio.sleep(1.5)
+        except Exception as exc:
+            last_error = exc
+            logger.warning("%s catalog fetch failed at %s: %r", source, url, exc)
+            await asyncio.sleep(1.0)
+    if saw_block:
+        raise last_error if isinstance(last_error, BlockedError) else BlockedError(
+            f"{source} blocked or rate-limited (HTTP 403)"
+        )
+    if last_error:
+        raise last_error
+    raise RuntimeError(f"{source} catalog fetch failed")
 
 
 async def fetch_dwc_watches(timeout: float = 20.0) -> list[DwcWatch]:

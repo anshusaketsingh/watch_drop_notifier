@@ -194,17 +194,44 @@ async def run_once(
     deferred = [p for p in pending if p[0] != "reply"]
     needs_fresh = any(p[0] in ("check", "find") for p in deferred)
     needs_watches = any(p[0] in ("status", "upcoming", "check", "find") for p in deferred)
-    due = allow_periodic_scrape and (time.monotonic() - cache["last_scrape"]) >= scrape_every
+    backoff = min(900, scrape_every * (2 ** int(cache.get("block_streak", 0))))
+    due = allow_periodic_scrape and (time.monotonic() - cache["last_scrape"]) >= backoff
 
     if due or needs_fresh or ((scrape_on_start or needs_watches) and not cache["watches"]):
-        watches = await fetch_dwc_watches()
-        cache["watches"] = watches
-        cache["checked_at"] = datetime.now(IST).strftime("%d %b %Y, %I:%M:%S %p IST")
-        cache["last_scrape"] = time.monotonic()
-        new_live = process_watches(state, watches)
-        state.save()
-        logger.info("%d watches, %d live, %d new live alerts, %d commands",
-                    len(watches), sum(w.available for w in watches), new_live, len(pending))
+        try:
+            watches = await fetch_dwc_watches()
+            cache["watches"] = watches
+            cache["checked_at"] = datetime.now(IST).strftime("%d %b %Y, %I:%M:%S %p IST")
+            cache["last_scrape"] = time.monotonic()
+            cache["block_streak"] = 0
+            cache["scraped_ok"] = True
+            new_live = process_watches(state, watches)
+            state.save()
+            logger.info("%d watches, %d live, %d new live alerts, %d commands",
+                        len(watches), sum(w.available for w in watches), new_live, len(pending))
+        except BlockedError as exc:
+            cache["block_streak"] = int(cache.get("block_streak", 0)) + 1
+            cache["last_scrape"] = time.monotonic()
+            cache["scraped_ok"] = False
+            if not cache["watches"]:
+                cache["watches"] = watches_from_state(state)
+                cache["checked_at"] = "cached catalog (store blocked)"
+            logger.error("Scrape blocked; keeping job alive and retrying later: %s", exc)
+            if settings.owner_id() and not cache.get("block_notified"):
+                send_telegram_message(
+                    f"⚠️ Watch Drop scrape blocked: {exc}\n\n"
+                    "The job is still running and will retry with public Shopify fallbacks. "
+                    "Telegram commands still use the last saved catalog.",
+                    settings.owner_id(),
+                )
+                cache["block_notified"] = True
+            if needs_fresh:
+                for kind, _, chat_id in deferred:
+                    if kind in ("check", "find"):
+                        send_telegram_message(
+                            "Store scrape is temporarily blocked; showing the last saved catalog.",
+                            chat_id,
+                        )
 
     watches: list[DwcWatch] = cache["watches"]
     checked_at: str = cache["checked_at"]
@@ -238,6 +265,32 @@ async def run_once(
                 if hits else f"No watches found for '{arg}'."
             )
             send_telegram_message(reply, chat_id)
+
+
+def watches_from_state(state: BotState) -> list[DwcWatch]:
+    """Rebuild a command-friendly watch list from the last saved catalog."""
+    items: list[DwcWatch] = []
+    for pid, raw in state.catalog.items():
+        source = "Kala" if pid.startswith("kala:") else "DWC"
+        sale_at = None
+        sale_iso = raw.get("sale_at")
+        if sale_iso:
+            try:
+                sale_at = datetime.fromisoformat(sale_iso)
+            except ValueError:
+                sale_at = None
+        items.append(
+            DwcWatch(
+                id=pid,
+                title=str(raw.get("title") or pid),
+                price="N/A",
+                url=str(raw.get("url") or ""),
+                available=bool(raw.get("available")),
+                sale_at=sale_at,
+                source=source,
+            )
+        )
+    return items
 
 
 def sale_window_seconds(state: BotState, now: datetime) -> int | None:
@@ -287,7 +340,13 @@ async def main() -> None:
                 scrape_on_start,
             )
 
-    cache: dict = {"watches": [], "checked_at": "pending", "last_scrape": -1e9}
+    cache: dict = {
+        "watches": [],
+        "checked_at": "pending",
+        "last_scrape": -1e9,
+        "block_streak": 0,
+        "scraped_ok": False,
+    }
     end = time.monotonic() + loop_seconds
     while True:
         started = time.monotonic()
@@ -301,18 +360,14 @@ async def main() -> None:
             )
             scrape_on_start = False
             now_ist = datetime.now(IST)
-            if cache["watches"] and now_ist.hour >= 9 and state.last_daily_date != now_ist.date().isoformat():
+            if cache.get("scraped_ok") and now_ist.hour >= 9 and state.last_daily_date != now_ist.date().isoformat():
                 state.last_daily_date = now_ist.date().isoformat()
                 state.save()
         except BlockedError as exc:
-            logger.error("Stopping job due to block/rate-limit: %s", exc)
+            # Safety net: never kill the Telegram loop on a transient store block.
+            logger.error("Scrape blocked outside run_once: %s", exc)
+            cache["last_scrape"] = time.monotonic()
             state.save()
-            if settings.owner_id():
-                send_telegram_message(
-                    f"⚠️ Watch Drop job stopped: {exc}\n\nIncrease SCRAPE_EVERY or check GitHub Actions logs.",
-                    settings.owner_id(),
-                )
-            raise SystemExit(1)
         except Exception:
             logger.exception("Check failed")
         if started + every >= end:
